@@ -4,8 +4,8 @@ using System.Text.Json;
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
-// Path to data/passage.json at the repo root (two folders up from the project).
-var dataPath = Path.Combine(builder.Environment.ContentRootPath, "..", "..", "data", "passage.json");
+// data/ is copied next to the app at build/publish (see .csproj), so this works locally and on Azure.
+var dataPath = Path.Combine(AppContext.BaseDirectory, "data", "passage.json");
 var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
 app.MapGet("/passage", async () =>
