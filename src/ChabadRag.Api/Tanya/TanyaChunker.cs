@@ -27,12 +27,13 @@ public static partial class TanyaChunker
         ("Part V; Kuntres Acharon", 5, "קונטרס אחרון", "סימן"),
     };
 
-    static readonly Dictionary<string, string> NamedSections = new()
+    // Named (non-chapter) sections: Hebrew name + short key used in chunk ids.
+    static readonly Dictionary<string, (string Hebrew, string Key)> NamedSections = new()
     {
-        ["Title Page"] = "שער הספר",
-        ["Approbation"] = "הסכמות",
-        ["Compiler's Foreword"] = "הקדמת המלקט",
-        ["Chinukh Katan"] = "חינוך קטן",
+        ["Title Page"] = ("שער הספר", "title"),
+        ["Approbation"] = ("הסכמות", "approbation"),
+        ["Compiler's Foreword"] = ("הקדמת המלקט", "foreword"),
+        ["Chinukh Katan"] = ("חינוך קטן", "chinukh"),
     };
 
     public static List<TanyaChunk> Load(string path)
@@ -44,15 +45,14 @@ public static partial class TanyaChunker
         foreach (var (key, number, hebrew, unit) in Parts)
         {
             if (!text.TryGetProperty(key, out var part)) continue;
-            var unitNo = 0;
-            foreach (var (section, paragraphs) in Units(part, unit))
-                chunks.AddRange(Split(number, hebrew, section, ++unitNo, paragraphs));
+            foreach (var (section, unitKey, paragraphs) in Units(part, unit))
+                chunks.AddRange(Split(number, hebrew, section, unitKey, paragraphs));
         }
         return chunks;
     }
 
     // A "unit" = one chapter (or a named section like the foreword) with its paragraphs.
-    static IEnumerable<(string Section, List<string> Paragraphs)> Units(JsonElement part, string unit)
+    static IEnumerable<(string Section, string Key, List<string> Paragraphs)> Units(JsonElement part, string unit)
     {
         if (part.ValueKind == JsonValueKind.Array)
         {
@@ -64,15 +64,21 @@ public static partial class TanyaChunker
             if (prop.Name == "")
                 foreach (var u in Chapters(prop.Value, unit)) yield return u;
             else
-                yield return (NamedSections.GetValueOrDefault(prop.Name, prop.Name), Paragraphs(prop.Value));
+            {
+                var (hebrew, key) = NamedSections.GetValueOrDefault(prop.Name, (prop.Name, prop.Name));
+                yield return (hebrew, key, Paragraphs(prop.Value));
+            }
         }
     }
 
-    static IEnumerable<(string, List<string>)> Chapters(JsonElement chapters, string unit)
+    static IEnumerable<(string, string, List<string>)> Chapters(JsonElement chapters, string unit)
     {
         var i = 0;
         foreach (var chapter in chapters.EnumerateArray())
-            yield return ($"{unit} {Gematria(++i)}", Paragraphs(chapter));
+        {
+            i++;
+            yield return ($"{unit} {Gematria(i)}", i.ToString(), Paragraphs(chapter));
+        }
     }
 
     static List<string> Paragraphs(JsonElement el)
@@ -90,13 +96,13 @@ public static partial class TanyaChunker
 
     // Pack paragraphs into chunks of up to MaxChars; each new chunk repeats the last
     // ~OverlapChars of the previous one so an idea split across the cut isn't lost.
-    static List<TanyaChunk> Split(int part, string partName, string section, int unitNo, List<string> paragraphs)
+    static List<TanyaChunk> Split(int part, string partName, string section, string unitKey, List<string> paragraphs)
     {
         var chunks = new List<TanyaChunk>();
         var current = new StringBuilder();
 
         void Emit(string text) =>
-            chunks.Add(new TanyaChunk($"{part}-{unitNo}-{chunks.Count + 1}", part, partName, section,
+            chunks.Add(new TanyaChunk($"{part}-{unitKey}-{chunks.Count + 1}", part, partName, section,
                 chunks.Count + 1, text, ToPlain(text)));
 
         foreach (var p in paragraphs)
