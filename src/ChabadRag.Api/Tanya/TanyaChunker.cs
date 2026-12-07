@@ -144,7 +144,7 @@ public static partial class TanyaChunker
     static string Gematria(int n)
     {
         const string ones = "אבגדהוזחט", tens = "יכלמנסעפצ";
-        string s = n % 100 switch
+        string s = (n % 100) switch
         {
             15 => "טו",
             16 => "טז",
